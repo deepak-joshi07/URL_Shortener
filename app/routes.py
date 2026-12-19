@@ -13,9 +13,11 @@ from app.service import (
         is_link_expired , 
         delete_link )
 
-from app.schemas import LinkCreate ,LinkResponse 
-from app.auth_service import get_current_user , get_optional_current_user
+from app.schemas import LinkCreate ,LinkResponse , UserRegister , UserLogin , UserResponse ,TokenResponse , RefreshTokenRequest
+from app.auth_service import get_current_user , get_optional_current_user , refresh_access_token
 from app.database.models import User
+
+from app.auth_service import create_user , login_user
 
 api_router = APIRouter(prefix="/api")
 
@@ -79,8 +81,64 @@ def delete_link_by_shortcode(
 
     return {"message": "Short link deleted successfully"}
 
+@api_router.post("/register", response_model=UserResponse,status_code=201)
+def register_new_user(
+    data : UserRegister,
+    session : Session = Depends(get_session)
+):
+    try:
+        created_user = create_user(
+            username = data.username,
+            email = data.email,
+            password = data.password,
+            session = session 
+        )
+
+        return UserResponse(
+            user_id=created_user.user_id,
+            username=created_user.username,
+            email=created_user.email
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
 
 
+@api_router.post("/login" , response_model=TokenResponse)
+def login_existing_user(
+    data : UserLogin,
+    session: Session = Depends(get_session)
+):
+    try:
+        token = login_user(
+            data.identifier,
+            data.password, 
+            session
+        )
+
+        return TokenResponse(**token)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+    
+@api_router.post("/refresh" , response_model= TokenResponse)
+def refresh_token(
+    data: RefreshTokenRequest , 
+    session: Session = Depends(get_session)
+):
+    try:
+        tokens = refresh_access_token(data.refresh_token , session)
+        return TokenResponse(**tokens)
+    
+    except ValueError as e:
+        raise HTTPException(
+            status_code=401,
+            detail=str(e)
+        )
 
 redirect_router = APIRouter()
 @redirect_router.get('/{short_code}')
