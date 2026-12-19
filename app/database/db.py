@@ -1,15 +1,9 @@
 from sqlmodel import create_engine , Session
-from dotenv import load_dotenv
-import os 
+from app.core.config import get_settings
 
-load_dotenv()
+settings = get_settings()
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-
-if DATABASE_URL is None: 
-    raise ValueError("DATABASE_URL environment variable is missing.")
-
-engine = create_engine(DATABASE_URL)
+engine = create_engine(settings.database_url)
 
 def get_session():
     session = Session(engine)
@@ -17,4 +11,3 @@ def get_session():
         yield session
     finally:
         session.close()
-

@@ -1,12 +1,20 @@
 import os 
-import pytest
 from dotenv import load_dotenv
+load_dotenv(".env.test" , override=True)
+
+import pytest
 from sqlalchemy.engine import make_url
 from sqlmodel import SQLModel , Session , create_engine
 from app.database.db import get_session
 from app.main import app
-
-load_dotenv(".env.test" , override=True)
+from app.database.models import (
+    Link,
+    User,
+    UserSession,
+    RefreshToken,
+    EmailVerification,
+)
+from app.security import hash_password
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 
@@ -66,7 +74,7 @@ def test_user(session):
         user_id=1974386250918473728,
         username="testuser",
         email="testuser@example.com",
-        hashed_password="test_hash",
+        hashed_password=hash_password("TestPassword123!"),
     )
 
     session.add(user)

@@ -1,17 +1,17 @@
-from pydantic import BaseModel , EmailStr , HttpUrl
+from pydantic import BaseModel , EmailStr , HttpUrl , Field
 from typing import Optional
 from datetime import datetime
 
 class UserRegister(BaseModel):
     username : str
     email : EmailStr
-    password : str
+    password: str = Field(min_length=8, max_length=128)
 
 class UserLogin(BaseModel):
-    email : EmailStr
-    password : str
+    identifier: str = Field(min_length=1)
+    password: str = Field(min_length=8, max_length=128)
 class UserResponse(BaseModel): 
-    user_id : str
+    user_id : int
     username : str
     email : EmailStr
 class LinkCreate(BaseModel): 
@@ -30,8 +30,10 @@ class LinkResponse(BaseModel):
     created_at : datetime
     expires_at : Optional[datetime] = None
 
-
 class TokenResponse(BaseModel): 
     access_token : str
     refresh_token : str
     token_type : str = 'bearer'
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token : str
