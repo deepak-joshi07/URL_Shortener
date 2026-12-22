@@ -539,52 +539,108 @@ def hash_refresh_token(refresh_token: str) -> str:
     ).hexdigest()
 
 def refresh_access_token(refresh_token:str , session:Session):
-    token_hash = hash_refresh_token(refresh_token)
-    now = datetime.now(timezone.utc)
-
-    token_record = session.exec(
-        select(RefreshToken).where(
-            RefreshToken.token_hash == token_hash
-        )
-    ).first()       
-
-    if token_record is None:
-        raise ValueError("Invalid or expired refresh token")
-
-    user_session = session.get(UserSession , token_record.session_id)
-
-    if user_session is None:
-        raise ValueError("User Session doesn't exist")
-
-    if user_session.is_revoked:
-        raise ValueError("Session doesn't exist")
-    if user_session.expires_at <= now :
-        raise ValueError("Session already expired")
-
-    user_id = user_session.user_id
-
-    if user_id is None:
-        raise ValueError("invalid refresh token payload")
-
     try:
-        user_id = int(user_id)
-    except (TypeError , ValueError):
-        raise ValueError("Invalid refresh token payload")
+        token_hash = hash_refresh_token(refresh_token)
+        now = datetime.now(timezone.utc)
 
-    user = session.exec(
-        select(User).where(User.user_id == user_id)
-    ).first()
+        token_record = session.exec(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == token_hash
+            ).with_for_update()
+        ).first()       
 
-    if user is None: 
-        raise ValueError("User not found")
+        if token_record is None:
+            raise ValueError("Invalid or expired refresh token")
 
-    token_data = {"sub" : str(user.user_id)}
 
-    new_access_token = create_access_token(token_data)
+        if token_record.is_revoked:
+            raise ValueError("Refresh token already revoked")
 
-    return {
-        "access_token" : new_access_token,
-        "refresh_token" : refresh_token,
-        "token_type" : "bearer"
-    }
-    
+        if token_record.consumed_at is not None:
+            raise ValueError("Refresh token already consumed")
+
+        if token_record.expires_at <=now:
+            raise ValueError("Refresh token already expired")
+
+        user_session = session.get(UserSession , token_record.session_id)
+
+        if user_session is None:
+            raise ValueError("User Session doesn't exist")
+
+        if user_session.is_revoked:
+            raise ValueError("Session doesn't exist")
+        if is_session_expired(user_session):
+            raise ValueError("Session already expires")
+
+        user_id = user_session.user_id
+
+        if user_id is None:
+            raise ValueError("invalid refresh token payload")
+
+        try:
+            user_id = int(user_id)
+        except (TypeError , ValueError):
+            raise ValueError("Invalid refresh token payload")
+
+        user = session.exec(
+            select(User).where(User.user_id == user_id)
+        ).first()
+
+        if user is None: 
+            raise ValueError("User not found")
+
+        token_data = {
+                "sub": str(user.user_id),
+                "sid": str(user_session.session_id)
+            }
+
+        new_access_token = create_access_token(token_data)
+        new_refresh_token = create_refresh_token(user_session.session_id , session)
+        token_record.rotated_at = now
+        token_record.consumed_at = now
+        session.commit()
+
+        return {
+            "access_token" : new_access_token,
+            "refresh_token" : new_refresh_token,
+            "token_type" : "bearer"
+        }
+    except Exception:
+        session.rollback()
+        raise
+
+def log_out(access_token:str , session:Session):
+    try:
+        payload = decode_access_token(access_token)
+
+        try:
+            session_id = int(payload["sid"])
+            user_id = int(payload["sub"])
+
+        except (KeyError , TypeError , ValueError):
+            raise ValueError("Invalid acess token payload")
+
+        user_session = session.exec(
+            select(UserSession).where(
+                UserSession.session_id == session_id,
+                UserSession.user_id == user_id
+            ).with_for_update()
+        ).first()
+
+
+        if user_session is None:
+            raise ValueError("Invalid session")
+
+
+        user_session.is_revoked = True
+
+        session.exec(
+            update(RefreshToken)
+            .where(RefreshToken.session_id == user_session.session_id)
+            .values(is_revoked=True)
+        )
+
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
