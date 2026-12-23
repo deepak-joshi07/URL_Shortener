@@ -2,6 +2,7 @@ from sqlmodel import SQLModel , Field , Relationship
 from sqlalchemy import BigInteger , DateTime
 from typing import Optional , List
 from datetime import datetime , timezone
+from sqlalchemy import UniqueConstraint
 
 class User(SQLModel , table = True):
     user_id : int = Field(primary_key=True , sa_type=BigInteger)
@@ -11,8 +12,15 @@ class User(SQLModel , table = True):
     links : List["Link"] = Relationship(back_populates="user")
 
 class Link(SQLModel , table = True):
+    __table_args__ = (
+        UniqueConstraint(
+            "short_code",
+            name="uq_link_short_code"
+        ),
+    )
+
     link_id: int | None = Field(default=None , primary_key=True , sa_type=BigInteger)
-    short_code : str = Field(unique=True , index = True)
+    short_code : str = Field(index = True)
     original_url : str 
     click_count : int = Field(default=0)
     user_id : Optional[int] = Field(default = None , foreign_key="user.user_id" , sa_type=BigInteger)

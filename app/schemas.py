@@ -2,11 +2,6 @@ from pydantic import BaseModel , EmailStr , HttpUrl , Field
 from typing import Optional
 from datetime import datetime
 
-class UserRegister(BaseModel):
-    username : str
-    email : EmailStr
-    password: str = Field(min_length=8, max_length=128)
-
 class UserLogin(BaseModel):
     identifier: str = Field(min_length=1)
     password: str = Field(min_length=8, max_length=128)
@@ -37,3 +32,24 @@ class TokenResponse(BaseModel):
 
 class RefreshTokenRequest(BaseModel):
     refresh_token : str
+
+class RegistrationEmail(BaseModel):
+    email: EmailStr
+
+
+class VerifyRegistrationOTP(BaseModel):
+    challenge_id: int
+    provided_otp: str
+
+class CompleteRegistration(BaseModel):
+    challenge_id: int
+    username: str
+    registration_token: str
+    password: str = Field(min_length=8, max_length=128)
+
+class RegistrationEmailResponse(BaseModel):
+    challenge_id: int
+
+class VerifyRegistrationResponse(BaseModel):
+    verified: bool
+    registration_token: str

@@ -5,29 +5,36 @@ from datetime import datetime, timezone
 from app.id_generation.snowflake import id_generator
 from sqlalchemy.exc import IntegrityError
 from typing import Optional
+from app.exception.link_exception import CustomAliasAlreadyTaken
 
 
-def  create_link(url: str,user_id, session , custom_alias: Optional[str] = None ,expires_at : Optional[datetime] = None ):
+def create_link(url: str,user_id, session , custom_alias: Optional[str] = None ,expires_at : Optional[datetime] = None ):
     max_attempts = 3
+
+    if custom_alias:
+        existing = session.exec(
+            select(Link).where(Link.short_code == custom_alias)
+        ).first()
+
+        if existing:
+            raise CustomAliasAlreadyTaken("Custom alias already taken")
+
     for attempt in range(max_attempts):
         try:
-            original_url = str(url)
-            if custom_alias:
-                existing = session.exec(select(Link).where(Link.short_code == custom_alias)).first()
-                if existing:
-                    raise ValueError("Custom alias already taken")
-                short_code = custom_alias
-                link_id = id_generator.generate_id()
-            else:
-                link_id = id_generator.generate_id()
-                short_code = encode_base62(link_id)
+            link_id = id_generator.generate_id()
+
+            short_code = (
+                custom_alias
+                if custom_alias
+                else encode_base62(link_id)
+            )
 
             link_obj = Link(
-                original_url=original_url,
-                user_id = user_id,
+                original_url=str(url),
+                user_id=user_id,
                 link_id=link_id,
                 short_code=short_code,
-                expires_at=expires_at
+                expires_at=expires_at,
             )
 
             session.add(link_obj)
@@ -35,13 +42,24 @@ def  create_link(url: str,user_id, session , custom_alias: Optional[str] = None 
             session.refresh(link_obj)
 
             return link_obj
-        except IntegrityError : 
+
+        except IntegrityError as exc:
             session.rollback()
-            if custom_alias:
-                raise ValueError("Custom alias already taken") 
-            if attempt == max_attempts-1: 
-                raise 
-            continue
+            constraint_name = getattr(
+            getattr(exc.orig, "diag", None),
+            "constraint_name",
+            None
+        )
+            if constraint_name =="uq_link_short_code":
+                if custom_alias:
+                    raise CustomAliasAlreadyTaken(
+                        "Custom alias already taken"
+                    ) from exc
+
+                if attempt < max_attempts - 1:
+                    continue
+
+            raise
 
 def get_link_by_short_code_for_user(short_code: str,user_id : str , session ):
     link = session.exec(
@@ -51,7 +69,7 @@ def get_link_by_short_code_for_user(short_code: str,user_id : str , session ):
         )
         ).first()
 
-    return link
+    return link        
 
 def get_link_by_short_code(short_code: str, session ):
     link = session.exec(
@@ -62,7 +80,6 @@ def get_link_by_short_code(short_code: str, session ):
 
     return link
     
-
 
 def increment_click_count(link, session):
     statement = (

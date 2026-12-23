@@ -11,13 +11,32 @@ from app.service import (
       get_link_by_short_code_for_user,
       increment_click_count ,
         is_link_expired , 
-        delete_link )
+        delete_link 
+)
 
-from app.schemas import LinkCreate ,LinkResponse , UserRegister , UserLogin , UserResponse ,TokenResponse , RefreshTokenRequest
-from app.auth_service import get_current_user , get_optional_current_user , refresh_access_token
+from app.schemas import (
+    LinkCreate ,
+    RegistrationEmail,
+    RegistrationEmailResponse,
+    VerifyRegistrationOTP,
+    VerifyRegistrationResponse,
+    CompleteRegistration,             
+    LinkResponse , 
+    UserLogin , 
+    TokenResponse , 
+    RefreshTokenRequest
+)
+from app.auth_service import (
+    get_current_user , 
+    get_optional_current_user , 
+    refresh_access_token , 
+    request_email_verification , 
+    verify_registration_otp , 
+    register_user,
+    login_user
+)
 from app.database.models import User
 
-from app.auth_service import create_user , login_user
 
 api_router = APIRouter(prefix="/api")
 
@@ -28,7 +47,6 @@ def create_short_link(
     current_user: Optional[User] = Depends(get_optional_current_user),
     session: Session = Depends(get_session)
 ):
-    try:
         created_link = create_link(
             url=data.original_url,
             user_id =current_user.user_id if current_user else None,
@@ -47,12 +65,6 @@ def create_short_link(
             click_count=created_link.click_count,
             created_at=created_link.created_at,
             expires_at=created_link.expires_at
-        )
-
-    except ValueError as e:
-        raise HTTPException(
-            status_code=400,
-            detail=str(e)
         )
 
 
@@ -81,29 +93,53 @@ def delete_link_by_shortcode(
 
     return {"message": "Short link deleted successfully"}
 
-@api_router.post("/register", response_model=UserResponse,status_code=201)
-def register_new_user(
-    data : UserRegister,
-    session : Session = Depends(get_session)
+@api_router.post(
+    "/registration/email",
+    response_model=RegistrationEmailResponse
+)
+def registration_email(
+    data: RegistrationEmail,
+    session: Session = Depends(get_session)
 ):
-    try:
-        created_user = create_user(
-            username = data.username,
-            email = data.email,
-            password = data.password,
-            session = session 
-        )
+    challenge_id = request_email_verification(
+        data.email, session
+    )
 
-        return UserResponse(
-            user_id=created_user.user_id,
-            username=created_user.username,
-            email=created_user.email
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=400,
-            detail=str(e)
-        )
+    return {"challenge_id": challenge_id}
+
+
+@api_router.post(
+    "/registration/verify-email",
+    response_model=VerifyRegistrationResponse
+)
+def verify_email(
+    data: VerifyRegistrationOTP,
+    session: Session = Depends(get_session)
+):
+    response = verify_registration_otp(
+        data.challenge_id,
+        data.provided_otp,
+        session
+    )
+
+    return response
+
+
+@api_router.post("/registration/complete")
+def complete_registration(
+    data: CompleteRegistration,
+    session: Session = Depends(get_session)
+):
+    register_user(
+        data.challenge_id,
+        data.username,
+        data.registration_token,
+        data.password,
+        session
+    )
+
+    return {"message": "User successfully registered"}
+
 
 
 @api_router.post("/login" , response_model=TokenResponse)
