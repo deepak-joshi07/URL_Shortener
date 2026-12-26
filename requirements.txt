@@ -9,3 +9,4 @@ PyJWT==2.13.0
 pydantic[email]==2.14.2
 pydantic-settings==2.16.4
 resend==2.56.3
+redis==8.2.1

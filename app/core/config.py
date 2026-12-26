@@ -29,6 +29,13 @@ class Settings(BaseSettings):
 
     email_provider : str = "resend"
 
+    redis_host: str = "localhost"
+
+    redis_port: int = Field(default=6397 , ge=1 , le=65535)
+
+    redis_db: int = Field(default=0 , ge=0)
+
+
 
 
     environment: Literal["development", "testing", "production"] = "development"
